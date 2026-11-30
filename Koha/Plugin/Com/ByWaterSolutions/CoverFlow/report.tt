@@ -38,7 +38,7 @@
                            aria-label="[% link_label | html %]">
                             [% IF d.localcover %]
                                 <img [% IF size_limit %]style="max-height:[% size_limit | html %]px;"[% END %]
-                                     src="/cgi-bin/koha/opac-image.pl?biblionumber=[% d.biblionumber | html %]"
+                                     src="[% d.localcover_src || "/cgi-bin/koha/opac-image.pl?biblionumber=${d.biblionumber}" | html %]"
                                      alt="" />
 
                             [% ELSIF use_syndetics && syndetics_url %]
@@ -77,7 +77,7 @@
 
                         [% IF d.localcover %]
                             <img [% IF size_limit %]style="max-height:[% size_limit | html %]px;"[% END %]
-                                 src="/cgi-bin/koha/opac-image.pl?biblionumber=[% d.biblionumber | html %]"
+                                 src="[% d.localcover_src || "/cgi-bin/koha/opac-image.pl?biblionumber=${d.biblionumber}" | html %]"
                                  alt="[% cover_label | html %]" />
 
                         [% ELSIF use_syndetics && syndetics_url %]

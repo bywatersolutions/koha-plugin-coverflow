@@ -40,6 +40,12 @@ use Business::ISBN;
 use JavaScript::Minifier qw(minify);
 use Koha::DateUtils qw(dt_from_string);
 use Koha::Template::Plugin::Koha;
+use Koha::CoverImages;
+
+#for retreving embedded local cover images
+use MIME::Base64;
+use GD;
+use Koha::Caches;
 
 ## Here we set our plugin version
 our $VERSION = "2.6.6";
@@ -86,6 +92,9 @@ sub run_report {
 
     my $json = get_report( { cgi => $cgi } );
     my $data = from_json($json);
+    
+    embed_local_covers($data) if $self->retrieve_data('embed_local_covers');
+
     my $no_image = $self->retrieve_data('custom_image') || "https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png";
 
     my $use_syndetics = $self->retrieve_data('use_syndetics') ? 1 : 0;
@@ -138,6 +147,7 @@ sub configure {
                 use_coce => $self->retrieve_data('use_coce'),
                 use_syndetics          => $self->retrieve_data('use_syndetics'),
                 syndetics_client_code  => C4::Context->preference('SyndeticsClientCode'),
+                embed_local_covers => $self->retrieve_data('embed_local_covers'),
                 );
 
 
@@ -154,6 +164,7 @@ sub configure {
         my $coverlinks = $cgi->param('coverlinks') ? 1:0;
         my $use_coce = $cgi->param('use_coce') ? 1:0;
         my $use_syndetics = $cgi->param('use_syndetics') ? 1 : 0;
+        my $embed_local_covers = $cgi->param('embed_local_covers') ? 1 : 0;
         my $showtitle = $cgi->param('showtitle') ? 1:0;
         my $custom_image = $cgi->param('custom_image') // "";
 
@@ -200,6 +211,7 @@ sub configure {
                 last_configured_by => C4::Context->userenv->{'number'},
                 use_coce => $use_coce,
                 use_syndetics      => $use_syndetics,
+                embed_local_covers => $embed_local_covers,
             }
         );
         $self->go_home();
@@ -454,6 +466,73 @@ sub _csp_nonce_attr {
         ? Koha::Template::Plugin::Koha->CSPNonce
         : undef;
     return $nonce ? qq{ nonce="$nonce"} : q{};
+}
+
+sub _cover_data_uri {
+    my ($image) = @_;
+    GD::Image->trueColor(1);
+    my $gd   = GD::Image->new( $image->thumbnail );
+    my $jpeg = $gd ? $gd->jpeg(75) : undef;
+    return $jpeg
+        ? 'data:image/jpeg;base64,' . MIME::Base64::encode_base64( $jpeg, '' )
+        : 'data:' . ( $image->mimetype || 'image/png' ) . ';base64,'
+          . MIME::Base64::encode_base64( $image->thumbnail, '' );
+}
+
+sub embed_local_covers {
+    my ($data) = @_;
+    return unless ref $data eq 'ARRAY';
+    
+    # get the local cover rows from the report
+    my @rows = grep { $_->{localcover} && $_->{biblionumber} } @$data;
+    return unless @rows;
+
+    # if we dont use OPACLocalCoverImages we can bail on this whole thing 
+    unless ( C4::Context->preference('OPACLocalCoverImages') ) {
+        delete $_->{localcover} for @rows;
+        return;
+    }
+
+    # open the cache
+    my $cache = Koha::Caches->get_instance;
+    my $active = $cache && $cache->is_cache_active;
+
+    # find the correct cover image for each record
+    my %first;
+    my $ids = Koha::CoverImages->search(
+        { biblionumber => [ map { $_->{biblionumber} } @rows ] },
+        { order_by => 'imagenumber', columns => [qw( imagenumber biblionumber )] }
+    );
+
+    # if there are several covers; keep only the first one. Just like opac-image.pl does
+    while ( my $i = $ids->next ) { $first{ $i->biblionumber } //= $i->imagenumber }
+
+    # use the cached covers, store the ones not cached in @miss
+    my ( %src, @miss );
+    for my $bn ( keys %first ) {
+        my $hit = $active ? $cache->get_from_cache("coverflow:img:v1:$first{$bn}") : undef;
+        $hit ? ( $src{$bn} = $hit ) : push @miss, $first{$bn};
+    }
+
+    # cover that were not cached can be cached now 
+    if (@miss) {
+        my $imgs = Koha::CoverImages->search(
+            { imagenumber => \@miss },
+            { columns => [qw( imagenumber biblionumber mimetype thumbnail )] }
+        );
+        while ( my $img = $imgs->next ) {
+            my $uri = _cover_data_uri($img);
+            $src{ $img->biblionumber } = $uri;
+            $cache->set_in_cache( 'coverflow:img:v1:' . $img->imagenumber, $uri, { expiry => 86400 } )
+                if $active;
+        }
+    }
+    
+    # give each row an  embedded cover, if there's no image, fall back to the ISBN cover
+    for my $line (@rows) {
+        my $s = $src{ $line->{biblionumber} };
+        $s ? ( $line->{localcover_src} = $s ) : delete $line->{localcover};
+    }
 }
 
 1;

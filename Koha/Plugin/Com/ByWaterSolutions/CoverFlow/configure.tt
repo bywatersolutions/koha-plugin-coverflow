@@ -81,6 +81,14 @@ $(document).ready(function () {
                 [% END %]
 
             </br>
+
+            <label for="embed_local_covers">Embed and cache local cover images</label>
+            <input type="checkbox" id="embed_local_covers" name="embed_local_covers" value="1" [% IF embed_local_covers %]checked="checked"[% END %] />
+
+            <br />
+            <p>Local cover images will be cached for 1 day. This can help prevent CloudFlare type rate limiting by avoiding too many requests to opac-image.pl</p>
+            <br />
+
             <label for="size_limit">Limit image size (height in pixels)</label>
             <input type="number" id="size_limit" name="size_limit" value="[% size_limit %]" />
 

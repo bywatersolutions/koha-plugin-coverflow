@@ -58,6 +58,9 @@ sub get {
             }
         )));
 
+        Koha::Plugin::Com::ByWaterSolutions::CoverFlow::embed_local_covers($data)
+            if $plugin->retrieve_data('embed_local_covers');
+
         my $no_image = $plugin->retrieve_data('custom_image')
         || "https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png";
 
