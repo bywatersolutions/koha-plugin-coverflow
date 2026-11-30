@@ -39,7 +39,7 @@ use JSON;
 use Business::ISBN;
 use JavaScript::Minifier qw(minify);
 use Koha::DateUtils qw(dt_from_string);
-
+use Koha::Template::Plugin::Koha;
 
 ## Here we set our plugin version
 our $VERSION = "2.6.6";
@@ -50,8 +50,8 @@ our $metadata = {
     author          => 'Kyle M Hall',
     description     => 'Convert a report into a coverflow style widget!',
     date_authored   => '2014-06-29',
-    date_updated    => '2026-08-06',
-    minimum_version => '25.05',
+    date_updated    => '2026-11-30',
+    minimum_version => '26.05',
     maximum_version => undef,
     version         => $VERSION,
 };
@@ -348,18 +348,20 @@ sub get_report {
 sub opac_js {
     my ( $self ) = @_;
     my $coverflow_js = $self->retrieve_data('coverflow_js');
+    my $n = _csp_nonce_attr();
     return qq{
         <script src="/api/v1/contrib/coverflow/static/jquery-flipster/jquery.flipster.min.js"></script>
-        <script>$coverflow_js</script>
+        <script$n>$coverflow_js</script>
     };
 }
 
 sub opac_head {
     my ( $self ) = @_;
+    my $n = _csp_nonce_attr();
 
     return q|
 <link id='flipster-css' href='/api/v1/contrib/coverflow/static/jquery-flipster/jquery.flipster.min.css' type='text/css' rel='stylesheet' />
-<style>
+| . qq|<style$n>| . q|
     /* CSS for Koha CoverFlow Plugin 
        This CSS was added automatically by installing the CoverFlow plugin
        Please do not modify */
@@ -445,6 +447,13 @@ sub api_namespace {
     my ($self) = @_;
 
     return 'coverflow';
+}
+
+sub _csp_nonce_attr {
+    my $nonce = Koha::Template::Plugin::Koha->can('CSPNonce')
+        ? Koha::Template::Plugin::Koha->CSPNonce
+        : undef;
+    return $nonce ? qq{ nonce="$nonce"} : q{};
 }
 
 1;
