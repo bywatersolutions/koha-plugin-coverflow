@@ -51,6 +51,12 @@ jobs:
         export SYNC_REPO="$GITHUB_WORKSPACE/../kohaclone"
         export LOCAL_USER_ID="$(id -u)" # Needed for koha-testing-docker
         export KOHA_IMAGE="${{ matrix.koha-version == 'main' && 'main' || steps.koha-version.outputs.version-major-minor }}"
+        # A new Koha release can land before its koha-testing image is published.
+        # In that case fall back to main, which is closest to the new release.
+        if ! docker manifest inspect "koha/koha-testing:$KOHA_IMAGE" > /dev/null 2>&1; then
+          echo "::warning::koha/koha-testing:$KOHA_IMAGE is not published yet, falling back to koha/koha-testing:main"
+          export KOHA_IMAGE=main
+        fi
         echo "Using koha/koha-testing:$KOHA_IMAGE"
         cp "$KTD_HOME/env/defaults.env" "$KTD_HOME/.env"
         sudo sysctl -w vm.max_map_count=262144
