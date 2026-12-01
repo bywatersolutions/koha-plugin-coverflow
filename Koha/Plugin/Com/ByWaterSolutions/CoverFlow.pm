@@ -425,6 +425,7 @@ sub update_coverflow_js {
     });
 
     foreach my $setting ( @{$mapping} ) {
+        $setting->{options_json} = JSON->new->canonical->encode( $setting->{options} || {} );
         foreach my $param ( @{ $setting->{params} } ) {
             push @{ $setting->{sql_params} }, "sql_params=$param";
         }
