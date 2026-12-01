@@ -5,43 +5,26 @@
 [% INCLUDE 'doc-head-close.inc' %]
 
 
-<script>
-$(document).ready(function () {
-    $("#coverlinks").change(function () {
-        $("#showtitle").prop(
-            "disabled",
-            !$(this).prop("checked")
-        );
-    });
-
-    $("#use_coce").on("change", function () {
-        if ($(this).prop("checked")) {
-            $("#use_syndetics").prop("checked", false);
-        }
-    });
-
-    $("#use_syndetics").on("change", function () {
-        if ($(this).prop("checked")) {
-            $("#use_coce").prop("checked", false);
-        }
-    });
-});
-</script>
-
 [% Asset.js( "lib/codemirror/codemirror.min.js" ) | $raw %]
 [% Asset.css("lib/codemirror/codemirror.min.css") | $raw %]
 [% Asset.css("lib/codemirror/lint.min.css") | $raw %]
 
 </head>
-<body>
+<body id="coverflow_plugin_config" class="plugins">
 [% INCLUDE 'header.inc' %]
 [% INCLUDE 'cat-search.inc' %]
 
-<div id="breadcrumbs"><a href="/cgi-bin/koha/mainpage.pl">Home</a> &rsaquo; <a href="/cgi-bin/koha/plugins/plugins-home.pl">Plugins</a> &rsaquo; Cover Flow &rsaquo; Configuration</div>
+[% WRAPPER breadcrumbs %]
+    [% WRAPPER breadcrumb_item %]
+        <a href="/cgi-bin/koha/plugins/plugins-home.pl">Plugins</a>
+    [% END %]
+    [% WRAPPER breadcrumb_item bc_active = 1 %]
+        <span>Coverflow configuration</span>
+    [% END %]
+[% END %]
 
-<div id="doc3">
+[% WRAPPER 'main-container.inc' aside='admin-menu' %]
     <!-- We can access our own plugins resource files using the PLUGIN_PATH variable. -->
-    <img src="/api/v1/contrib/coverflow/static/artwork/logo.png" />
     <h3>Koha: Cover Flow Plugin: Configuration</h3>
     <!-- Notice our form here has no 'action', this is good, it means that our forms will always get passed back to 'plugins/run.pl'. You could hard code it instead if you prefer -->
     <form method="post">
@@ -160,7 +143,7 @@ $(document).ready(function () {
 
         <input type="submit" value="Save configuration" />
     </form>
-
+[% END %]
     [% Asset.js( "lib/codemirror/yaml.min.js" ) | $raw %]
     [% Asset.js( "lib/codemirror/lint.min.js" ) | $raw %]
     [% Asset.js( "lib/linters/js-yaml.min.js" ) | $raw %]
@@ -175,6 +158,24 @@ $(document).ready(function () {
                 gutters: ["CodeMirror-lint-markers"],
                 lint: true
             });
+        });
+        $("#coverlinks").change(function () {
+            $("#showtitle").prop(
+                "disabled",
+                !$(this).prop("checked")
+            );
+        });
+
+        $("#use_coce").on("change", function () {
+            if ($(this).prop("checked")) {
+                $("#use_syndetics").prop("checked", false);
+            }
+        });
+
+        $("#use_syndetics").on("change", function () {
+            if ($(this).prop("checked")) {
+                $("#use_coce").prop("checked", false);
+            }
         });
     </script>
 
