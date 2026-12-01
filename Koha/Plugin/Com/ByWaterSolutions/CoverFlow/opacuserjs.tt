@@ -1,18 +1,55 @@
 $(document).ready(function () {
     var noImage = "[% IF custom_image %][% custom_image | html %][% ELSE %]https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png[% END %]";
 
+    var loader = '<div class="coverflow-loader" role="status" aria-label="Loading covers">'
+        + '<svg width="135" height="135" viewBox="0 0 135 135" xmlns="http://www.w3.org/2000/svg" fill="#cecece">'
+        + '<path d="M67.447 58c5.523 0 10-4.477 10-10s-4.477-10-10-10-10 4.477-10 10 4.477 10 10 10zm9.448 9.447c0 5.523 4.477 10 10 10 5.522 0 10-4.477 10-10s-4.478-10-10-10c-5.523 0-10 4.477-10 10zm-9.448 9.448c-5.523 0-10 4.477-10 10 0 5.522 4.477 10 10 10s10-4.478 10-10c0-5.523-4.477-10-10-10zM58 67.447c0-5.523-4.477-10-10-10s-10 4.477-10 10 4.477 10 10 10 10-4.477 10-10z">'
+        + '<animateTransform attributeName="transform" type="rotate" from="0 67 67" to="-360 67 67" dur="2.5s" repeatCount="indefinite"/></path>'
+        + '<path d="M28.19 40.31c6.627 0 12-5.374 12-12 0-6.628-5.373-12-12-12-6.628 0-12 5.372-12 12 0 6.626 5.372 12 12 12zm30.72-19.825c4.686 4.687 12.284 4.687 16.97 0 4.686-4.686 4.686-12.284 0-16.97-4.686-4.687-12.284-4.687-16.97 0-4.687 4.686-4.687 12.284 0 16.97zm35.74 7.705c0 6.627 5.37 12 12 12 6.626 0 12-5.373 12-12 0-6.628-5.374-12-12-12-6.630 0-12 5.372-12 12zm19.822 30.72c-4.686 4.686-4.686 12.284 0 16.970 4.687 4.686 12.285 4.686 16.97 0 4.687-4.686 4.687-12.284 0-16.97-4.685-4.687-12.283-4.687-16.97 0zm-7.704 35.74c-6.627 0-12 5.37-12 12 0 6.626 5.373 12 12 12s12-5.374 12-12c0-6.63-5.373-12-12-12zm-30.72 19.822c-4.686-4.686-12.284-4.686-16.97 0-4.686 4.687-4.686 12.285 0 16.97 4.686 4.687 12.284 4.687 16.97 0 4.687-4.685 4.687-12.283 0-16.97zm-35.74-7.704c0-6.627-5.372-12-12-12-6.626 0-12 5.373-12 12s5.374 12 12 12c6.628 0 12-5.373 12-12zm-19.823-30.72c4.687-4.686 4.687-12.284 0-16.97-4.686-4.686-12.284-4.686-16.97 0-4.687 4.686-4.687 12.284 0 16.97 4.686 4.687 12.284 4.687 16.97 0z">'
+        + '<animateTransform attributeName="transform" type="rotate" from="0 67 67" to="360 67 67" dur="8s" repeatCount="indefinite"/></path>'
+        + '</svg></div>';
+    
+    //never show the SVG loader more than 8 seconds
+    var maxWait = 8000; 
+
     function loadCoverflow($el, url, options) {
-        $el.load(url, function () {
-            $(this).find('img')
-                .on('load', function () {
-                    if (this.naturalHeight <= 1 || this.naturalWidth <= 1) {
-                        $(this).attr('src', noImage);
-                    }
-                })
-                .on('error', function () {
-                    $(this).off('error').attr('src', noImage);
+        $el.each(function () {
+            var $target = $(this).addClass('coverflow-loading').html(loader);
+            var $covers = $('<div class="coverflow-covers"></div>').appendTo($target);
+            $covers.load(url, function () {
+                whenCoversLoaded($covers, function () {
+                    $covers.flipster(options);
+                    $target.find('.coverflow-loader').remove();
+                    $target.removeClass('coverflow-loading');
+                    $covers.addClass('coverflow-ready');
                 });
-            $(this).flipster(options);
+            });
+    });
+}, 10000);
+        });
+    }
+
+    // Calls done() once every cover in $root has loaded or failed (or maxWait passes)
+    function whenCoversLoaded($root, done) {
+        var $imgs = $root.find('img');
+        var left = $imgs.length;
+        var finished = false;
+        function finish() { if (!finished) { finished = true; done(); } }
+        function oneDone() { if (--left <= 0) finish(); }
+
+        if (!left) return finish();
+        setTimeout(finish, maxWait);
+
+        $imgs.each(function () {
+            var img = this, counted = false;
+            function count() { if (!counted) { counted = true; oneDone(); } }
+            $(img)
+                .on('load', function () {
+                    if (img.naturalHeight <= 1 || img.naturalWidth <= 1) { img.src = noImage; }    // Amazon's 1x1 "no cover"
+                    count();
+                })
+                .on('error', function () { $(img).off('error').attr('src', noImage); count(); });
+            if (img.complete && img.naturalWidth > 1) count();    // already loaded (embedded covers usually are)
         });
     }
     

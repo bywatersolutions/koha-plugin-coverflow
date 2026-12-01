@@ -405,6 +405,24 @@ sub opac_head {
         border:1px solid #0071BC;
         box-shadow:0 4px 10px #0071BC;
     }
+    .coverflow-loading {
+        position: relative;
+        min-height: 200px;        /* hold the space so the page doesn't jump */
+    }
+    .coverflow-loader {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .coverflow-covers {
+        opacity: 0;               /* laid out (so flipster can measure it) but invisible */
+        transition: opacity .3s ease;
+    }
+    .coverflow-covers.coverflow-ready {
+        opacity: 1;
+    }
     /* End of CSS for Koha CoverFlow Plugin */
 </style>
     |;
