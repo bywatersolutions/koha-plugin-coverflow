@@ -11,15 +11,55 @@ explicitly. Build-only, documentation-only, and identical-source releases are
 identified. Original tag names are preserved, including numbering irregularities;
 see [Historical notes](#historical-notes).
 
-[Releases][releases] · [Unreleased](#unreleased) · [2.7](#270---2026-12-01) ·
+[Releases][releases] · [Upgrade guide](#upgrade-guide) · [Unreleased](#unreleased) · [2.7](#270---2026-12-01) ·
 [2.6](#269---2026-12-01) · [2.5](#259---2025-08-18) ·
 [2.4](#2447---2021-06-10) · [Earlier releases](#232---2016-11-29)
+
+## Upgrade guide
+
+### Koha compatibility
+
+The table shows the releases that changed the declared `minimum_version` in
+the plugin metadata. Use it to select an upgrade candidate; these are declared
+requirements, not a tested compatibility matrix. No upper limit is declared at
+these version boundaries.
+
+| Starting with CoverFlow | Previous minimum Koha | Minimum Koha |
+| --- | --- | --- |
+| [1.0](#10---2015-08-11) | — | 3.16 |
+| [2.4.25](#2425---2018-12-03) | 3.16 | **18.11** |
+| [2.4.39](#2439---2020-11-19) | 18.11 | **19.05** |
+| [2.6.4](#264---2026-04-06) | 19.05 | **25.05** |
+| [2.6.8](#268---2026-11-30) | 25.05 | **26.05** |
+
+### Before and after upgrading
+
+1. Check the target Koha version against the plugin's declared minimum. If it
+   is too old, upgrade Koha first or select an earlier suitable plugin release;
+   do not bypass the minimum-version check.
+2. Read the intervening releases in publication order, especially
+   **Compatibility**, **Breaking changes**, **Upgrade notes**, and
+   **Known issues**. Save a copy of the widget YAML, cover-image settings,
+   saved SQL reports, site-specific OPAC JavaScript/CSS, and the previous KPZ
+   for recovery before changing the installation.
+3. Identify the exact release by its tag and KPZ, not only the version shown in
+   Koha. Several distributed packages have identical or incorrect embedded
+   versions (see [Historical notes](#historical-notes)). A matching displayed
+   version does not prove that the correct code was installed or that the
+   upgrade hook ran.
+4. Test the actual target KPZ in a representative Koha installation before
+   rolling it out. After upgrading, check the plugin configuration, run its
+   saved reports, and verify that each configured OPAC widget loads, including
+   its covers, catalogue links, controls, and any custom styling. If the
+   generated JavaScript is stale, save the existing configuration again and
+   recheck the widget. See the release-specific notes for service and API
+   changes.
 
 ## [Unreleased]
 
 ### Added
 
-- This changelog, documenting the published release history and historical version labels.
+- This changelog, documenting the published release history, historical version labels, compatibility changes, and upgrade guidance.
 
 ## [2.7.0] - 2026-12-01
 
@@ -33,7 +73,16 @@ see [Historical notes](#historical-notes).
 - The tagged and distributed `opacuserjs.tt` contains malformed JavaScript in `loadCoverflow` (`}, 10000);` and extra closing delimiters). The initialization script fails to parse, so the new loading behavior cannot run as shipped. See the [release source][loader-source].
 - The [attached KPZ][2.7.0-package] identifies its plugin version as `2.6.6`, although the release tag and filename are `2.7.0`.
 
+### Upgrade notes
+
+- Do not roll out this KPZ to a production OPAC until the JavaScript issue is resolved in a corrected, tested package. Retain the previously working KPZ and configuration for recovery.
+- Because the embedded version is still `2.6.6`, do not rely on the version displayed in Manage plugins to identify this release or confirm an upgrade.
+
 ## [2.6.9] - 2026-12-01
+
+### Breaking changes
+
+- Serialize Flipster options as JSON, preserving configured types instead of converting every value to a JavaScript string. Existing options that relied on string coercion may behave differently.
 
 ### Added
 
@@ -41,27 +90,49 @@ see [Historical notes](#historical-notes).
 
 ### Changed
 
-- Serialize Flipster options as JSON, preserving configured types instead of converting every value to a JavaScript string.
 - Update the configuration page to Koha's current breadcrumbs, main container, and administration sidebar.
 
 ### Fixed
 
 - Scope cover-image load/error handlers to the coverflow being initialized.
 
+### Upgrade notes
+
+- Review each widget's YAML `options` against Flipster's expected types. For example, use `autoplay: 5000` rather than `autoplay: "5000"`, and `buttons: false` rather than `buttons: "false"` when a disabled button option is intended. Retain strings for string-valued options such as `style: flat`.
+- Lazy loading is optional and belongs at the widget level, not under `options`. For example:
+
+  ```yaml
+  - id: 42
+    selector: "#coverflow"
+    lazy: true
+    options:
+      style: flat
+      autoplay: 5000
+      buttons: false
+  ```
+
+  Keep the existing report ID and selector; omit `lazy` to retain immediate loading. Save the mapping and test each widget, including those initially outside the viewport or inside hidden tabs.
+
 ## [2.6.8] - 2026-11-30
+
+### Compatibility
+
+- Raise the declared minimum Koha version from 25.05 to **26.05**. Earlier Koha versions no longer meet the declared requirement.
 
 ### Added
 
 - Optional embedding and caching of local cover thumbnails, reducing individual `opac-image.pl` requests. Embedded thumbnails are cached for one day when Koha's cache is active; the option respects `OPACLocalCoverImages` and falls back when a local cover is unavailable.
 
-### Changed
-
-- Raise the declared minimum Koha version to **26.05**.
-
 ### Fixed
 
 - Add Koha's CSP nonce, when available, to the plugin's inline OPAC JavaScript and stylesheet.
 - Allow CI to fall back to the `main` testing image when a newly released Koha image is not yet available.
+
+### Upgrade notes
+
+- To enable embedded local covers, select **Embed and cache local cover images** (`embed_local_covers`) in the plugin configuration. Enable Koha's `OPACLocalCoverImages` if local covers are intended, and ensure the saved report returns `biblionumber` and `localcover` (see [2.5.1](#251---2022-05-05)).
+- The configuration page still shows the old `biblioimages` SQL example. Use the README's `cover_images` example on a Koha database with that table. Test the report and the embedded covers in the OPAC before enabling this option broadly.
+- Existing installations do not need to enable embedding. Check the OPAC with the site's usual Content Security Policy when upgrading.
 
 ## [2.6.7] - 2026-09-11
 
@@ -89,6 +160,11 @@ Published with the tag `v2.2.6` after 2.6.5; the plugin source identifies itself
 - Replace failed or one-pixel cover images with the configured missing-cover image.
 - Prevent selecting both Coce and Syndetics in the configuration interface.
 
+### Upgrade notes
+
+- To switch to Syndetics, set Koha's `SyndeticsClientCode`, select **Use Syndetics for cover images** (`use_syndetics`) in the plugin configuration, and ensure the report supplies appropriate `isbn`, `upc` and/or `oclc` columns. Do not select Coce at the same time. Existing Amazon or Coce configurations do not require a provider change.
+- The release is labelled `v2.2.6` but identifies itself in Koha as `2.6.6`. The same embedded version is also used by later published packages; verify the exact package and the generated OPAC output when upgrading.
+
 ## [2.6.5] - 2026-07-08
 
 ### Changed
@@ -97,9 +173,9 @@ Published with the tag `v2.2.6` after 2.6.5; the plugin source identifies itself
 
 ## [2.6.4] - 2026-04-06
 
-### Changed
+### Compatibility
 
-- Raise the declared minimum Koha version to **25.05**.
+- Raise the declared minimum Koha version from 19.05 to **25.05**. Earlier Koha versions no longer meet the declared requirement.
 
 ### Fixed
 
@@ -189,6 +265,10 @@ Documentation-only release.
 
 - The obsolete `UseKohaPlugins` system-preference step from installation instructions.
 
+### Upgrade notes
+
+- On Koha versions without `UseKohaPlugins`, do not look for that obsolete preference. The plugin system must still be enabled in `koha-conf.xml` (`<enable_plugins>1</enable_plugins>`), with a valid writable `pluginsdir`. Existing plugin installations do not need to change these settings solely for this documentation release.
+
 ## [2.5.3] - 2022-05-09
 
 ### Fixed
@@ -212,6 +292,25 @@ Documentation-only release.
 - Adapt report execution to Koha's hash-reference API introduced by bug 26669, while retaining the legacy call for older versions.
 - Update the local-cover SQL example to query `cover_images` instead of `biblioimages`.
 
+### Upgrade notes
+
+- The local-cover SQL change is an update to the example, not a migration of existing saved reports. On a Koha database using the `cover_images` table, replace the old join in any affected report:
+
+  Before:
+
+  ```sql
+  LEFT JOIN biblioimages c ON (items.biblionumber=c.biblionumber)
+  ```
+
+  After:
+
+  ```sql
+  LEFT JOIN cover_images c ON (items.biblionumber=c.biblionumber)
+  ```
+
+  Retain `c.imagenumber AS localcover` and the other required report columns. Run the saved report against the target Koha database before testing the widget.
+- For Koha 21.11 upgrades, prefer [2.5.3][2.5.3] or a later release compatible with the target Koha version. Version 2.5.1 has an upgrade import issue fixed in [2.5.2][2.5.2]; the report API switch in 2.5.1 and 2.5.2 occurs too early for Koha 21.11.00–21.11.04.
+
 ## [2.5.0] - 2021-12-13
 
 ### Changed
@@ -232,6 +331,10 @@ Documentation-only release.
 ### Fixed
 
 - Select `YAML::XS` on Koha 20.12 and later when loading configuration and upgrade mappings, retaining `YAML` for older versions.
+
+### Upgrade notes
+
+- On Koha 20.12 and later, saved mappings are parsed using `YAML::XS` rather than `YAML`. If a configuration depended on parser-specific syntax, validate it on the target Koha version and save it again if needed. No new mapping format is required.
 
 ## [2.4.46] - 2021-06-10
 
@@ -269,6 +372,10 @@ Package version metadata only; plugin source is unchanged from 2.4.42.
 
 - Quote selectors in the configuration-page YAML example and explain why `#` must be quoted.
 
+### Upgrade notes
+
+- In saved YAML mappings, quote ID selectors, for example `selector: "#coverflow"`. An unquoted leading `#` starts a YAML comment and can leave the selector empty. Preserve indentation of `options` and its values.
+
 ## [2.4.41] - 2020-12-10
 
 Package version metadata only; plugin source is unchanged from 2.4.40.
@@ -281,13 +388,16 @@ Package version metadata only; plugin source is unchanged from 2.4.40.
 
 ## [2.4.39] - 2020-11-19
 
+### Compatibility
+
+- Raise the declared minimum Koha version from 18.11 to **19.05**. Earlier Koha versions no longer meet the declared requirement.
+
 ### Added
 
 - YAML syntax highlighting, line numbers, and linting in the mapping editor.
 
 ### Changed
 
-- Raise the declared minimum Koha version to **19.05**.
 - Reorganize setup and troubleshooting documentation.
 
 ## [2.4.38] - 2020-11-18
@@ -300,6 +410,11 @@ Package version metadata only; plugin source is unchanged from 2.4.40.
 
 - Build valid query strings for parameterized reports and read all `sql_params` values in the API controller.
 - Declare string items in the API schema for SQL parameters.
+
+### Upgrade notes
+
+- Keep report parameters under the existing per-widget `params` list, in the order expected by the saved SQL report. Save the mapping again if it was generated by an earlier REST-route implementation.
+- For custom code calling the report endpoint, use a query string such as `/api/v1/contrib/coverflow/reports/42?sql_params=BRANCHA&sql_params=VALUE2` (illustrative values). Do not append parameters directly to the report path with an initial `&`. Test the configured parameterized report and confirm the widget receives the intended records.
 
 ## [2.4.37] - 2020-09-09
 
@@ -335,19 +450,25 @@ Documentation-only release.
 
 ## [2.4.33] - 2020-05-14
 
+### Breaking changes
+
+- Serve report HTML and bundled assets through Koha plugin API/static routes under `/api/v1/contrib/coverflow/` instead of the standalone `coverflow.pl` CGI script and legacy asset URLs. The old Bower source/demo tree is removed.
+
 ### Added
 
 - Static-route generation in the build task and an example GitLab release pipeline.
 
 ### Changed
 
-- Serve report HTML and bundled assets through Koha plugin API/static routes under `/api/v1/contrib/coverflow/`.
 - Generate JavaScript with Template Toolkit directly and regenerate it during upgrades.
 - Update build dependencies, including `extend` to 3.0.2, `sshpk` to 1.16.1, and `stringstream` to 0.0.6.
 
-### Removed
+### Upgrade notes
 
-- The standalone `coverflow.pl` CGI script and the old Bower source/demo tree.
+- Update any custom callers of `/coverflow.pl?id=42` (example report ID) to `/api/v1/contrib/coverflow/reports/42`. Review custom JS/CSS that references the old `/plugin/Koha/Plugin/Com/ByWaterSolutions/CoverFlow/` asset paths.
+- Review the Koha OPAC Apache virtual-host configuration for the legacy `ScriptAlias /coverflow.pl` and `Alias /plugin` entries. They are no longer required by CoverFlow. Remove only entries that have no other consumers; preserve shared aliases used by other plugins. Reload Apache if its configuration is changed.
+- Restart Plack for the affected Koha instance after plugin installation to register the new routes. Check the API specification at `/api/v1/.html` and verify the report endpoint and the static assets `/api/v1/contrib/coverflow/static/jquery-flipster/jquery.flipster.min.js` and `/api/v1/contrib/coverflow/static/jquery-flipster/jquery.flipster.min.css`.
+- The first upgrade implementation passes the saved YAML mapping to JavaScript generation without parsing it. Prefer [2.4.35][2.4.35] or later for this migration; avoid 2.4.34 because of its Perl syntax error. If using parameterized reports, prefer [2.4.38][2.4.38] or later, subject to Koha compatibility.
 
 ## [2.4.29] - 2019-06-18
 
@@ -357,14 +478,19 @@ Documentation-only release.
 
 ## [2.4.28] - 2019-06-18
 
-### Changed
+### Breaking changes
 
-- Inject JavaScript and CSS through Koha OPAC plugin hooks, with generated JavaScript stored as plugin data.
+- Inject JavaScript and CSS through Koha OPAC plugin hooks, with generated JavaScript stored as plugin data rather than in system preferences.
 - Remove the plugin's legacy snippets from `OpacUserJS` and `OPACUserCSS` during upgrades.
 
 ### Fixed
 
 - Handle empty mappings and unset optional configuration values.
+
+### Upgrade notes
+
+- Back up `OpacUserJS` and `OPACUserCSS` before upgrading from an earlier release. The upgrade hook removes the blocks delimited by the CoverFlow plugin's generated-code markers. Verify that unrelated site customizations remain intact; do not clear either preference wholesale or paste the old generated snippets back into them.
+- In this release the upgrade hook removes the old snippets but does not regenerate the stored `coverflow_js`. Reopen the plugin configuration and save the existing mapping to generate it through the new mechanism. Keep the report IDs, selectors and target OPAC elements. Prefer [2.4.29][2.4.29] or later, which also restores the enclosing script tags.
 
 ## [2.4.27] - 2019-04-18
 
@@ -380,9 +506,9 @@ Documentation-only release.
 
 ## [2.4.25] - 2018-12-03
 
-### Changed
+### Compatibility
 
-- Raise the declared minimum Koha version to **18.11**.
+- Raise the declared minimum Koha version from 3.16 to **18.11**. Earlier Koha versions no longer meet the declared requirement.
 
 ### Fixed
 
@@ -435,6 +561,10 @@ Documentation-only release.
 ### Fixed
 
 - Correct the clause order in the README SQL example.
+
+### Upgrade notes
+
+- Look for CoverFlow under **Administration > Manage plugins** (or **Show all plugins**), rather than in the Reports plugins list. Existing saved SQL reports remain the source of the widgets.
 
 ## [2.4.12] - 2018-06-06
 
@@ -557,10 +687,25 @@ Documentation-only release.
 
 ## [2.2.0] - 2016-08-08
 
-### Changed
+### Breaking changes
 
-- Update bundled jQuery Flipster to 1.1.2 and load its assets from the Bower package layout.
+- Update bundled jQuery Flipster to 1.1.2 and load its assets from the Bower package layout. Several Flipster option names change.
 - Use the `koha-coverflow` wrapper class and place titles below the cover images.
+
+### Upgrade notes
+
+- If used in the widget YAML `options`, replace the former Flipster option names with the new ones:
+
+  | Earlier option | Flipster 1.1.2 option |
+  | --- | --- |
+  | `enableKeyboard` | `keyboard` |
+  | `enableMousewheel` | `scrollwheel` |
+  | `enableTouch` | `touch` |
+  | `enableNav` | `nav` |
+  | `enableNavButtons` | `buttons` |
+
+  See the [earlier options][flipster-previous-options] and [1.1.2 options][flipster-112-options]. Save the mapping and verify controls and navigation.
+- Review site-specific CSS and JavaScript for assumptions about the report wrapper or old Flipster asset paths. Target the actual `.koha-coverflow` markup; keep the configured widget selector unless the corresponding OPAC element is also changed.
 
 ## [2.1] - 2016-03-31
 
@@ -574,14 +719,21 @@ Documentation-only release.
 
 ## [2.0] - 2015-11-24
 
+### Breaking changes
+
+- Replace CoverScroll with jQuery Flipster and expose Flipster display options through the widget configuration.
+
 ### Added
 
 - Installation and OPAC setup documentation.
 
 ### Changed
 
-- Replace CoverScroll with jQuery Flipster and expose Flipster display options through the widget configuration.
 - Generate OPAC JavaScript from a template and provide a placeholder for missing Amazon covers.
+
+### Upgrade notes
+
+- Review any CoverScroll-specific CSS, JavaScript and option overrides. Use Flipster options in each widget's YAML `options` mapping, for example `style: coverflow` or `style: carousel`. Retain the existing saved-report ID and OPAC selector, save the plugin configuration, and verify the new rendering.
 
 ## [1.1] - 2015-10-21
 
@@ -644,6 +796,8 @@ source changes are covered by the published release history above.
 [keep-a-changelog]: https://keepachangelog.com/en/1.1.0/
 [releases]: https://github.com/bywatersolutions/koha-plugin-coverflow/releases
 [Unreleased]: https://github.com/bywatersolutions/koha-plugin-coverflow/compare/v2.7.0..main
+[flipster-previous-options]: https://github.com/bywatersolutions/koha-plugin-coverflow/blob/v2.1/Koha/Plugin/Com/ByWaterSolutions/CoverFlow/jquery-flipster/README.md#options
+[flipster-112-options]: https://github.com/bywatersolutions/koha-plugin-coverflow/blob/v2.2.0/Koha/Plugin/Com/ByWaterSolutions/CoverFlow/bower_components/jquery-flipster/README.md#options
 [loader-source]: https://github.com/bywatersolutions/koha-plugin-coverflow/blob/049810dec0c0ea55c75905430aab122b0206ca47/Koha/Plugin/Com/ByWaterSolutions/CoverFlow/opacuserjs.tt#L15-L30
 [2.7.0-package]: https://github.com/bywatersolutions/koha-plugin-coverflow/releases/download/v2.7.0/koha-plugin-coverflow-2.7.0.kpz
 [2.3.2-package]: https://github.com/bywatersolutions/koha-plugin-coverflow/releases/download/v2.3.2/koha-coverflow-plugin-v2.3.2.kpz
