@@ -79,10 +79,13 @@ jobs:
     env:
       KOHA_BRANCH: ${{ matrix.branch }}
       KOHA_IMAGE: ${{ matrix.image }}
-      KTD_HOME: ${{ runner.temp }}/koha-testing-docker
-      SYNC_REPO: ${{ runner.temp }}/kohaclone
-      PACKAGE_ROOT: ${{ runner.temp }}/coverflow-package
     steps:
+    - name: Initialize KTD paths
+      run: |
+        echo "KTD_HOME=$RUNNER_TEMP/koha-testing-docker" >> "$GITHUB_ENV"
+        echo "SYNC_REPO=$RUNNER_TEMP/kohaclone" >> "$GITHUB_ENV"
+        echo "PACKAGE_ROOT=$RUNNER_TEMP/coverflow-package" >> "$GITHUB_ENV"
+
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
