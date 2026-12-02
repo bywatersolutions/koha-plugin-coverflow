@@ -14,131 +14,200 @@ on:
     - cron: "0 6 1,15 * *"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  unit_tests:
-    name: Run unit tests
+  package:
+    name: Build and verify KPZ
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        koha-version: [main, stable, oldstable]
-
+    outputs:
+      filename: ${{ steps.kpz.outputs.filename }}
+      tag_version: ${{ steps.myvars.outputs.tag_version }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      matrix: ${{ steps.myvars.outputs.matrix }}
     steps:
-
-    - uses: actions/checkout@v4
-
-    - name: Get Koha Version Branch Name
-      id: koha-version
-      uses: "bywatersolutions/github-action-koha-get-version-by-label@v2"
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        version-label: "${{ matrix.koha-version }}"
+        persist-credentials: false
 
-    - name: Check out Koha and koha-testing-docker
-      run: |
-        cd ..
-        git clone --branch ${{ steps.koha-version.outputs.current-branch-name }} --single-branch --depth 1 https://github.com/Koha-Community/Koha.git kohaclone
-        git clone --depth 1 https://gitlab.com/koha-community/koha-testing-docker.git
+    - name: Test packaging checks
+      run: python3 -m unittest discover -s ci -v
 
-    - name: Start koha-testing-docker
-      run: |
-        export KTD_HOME="$GITHUB_WORKSPACE/../koha-testing-docker"
-        export SYNC_REPO="$GITHUB_WORKSPACE/../kohaclone"
-        export LOCAL_USER_ID="$(id -u)" # Needed for koha-testing-docker
-        export KOHA_IMAGE="${{ matrix.koha-version == 'main' && 'main' || steps.koha-version.outputs.version-major-minor }}"
-        # A new Koha release can land before its koha-testing image is published.
-        # In that case fall back to main, which is closest to the new release.
-        if ! docker manifest inspect "koha/koha-testing:$KOHA_IMAGE" > /dev/null 2>&1; then
-          echo "::warning::koha/koha-testing:$KOHA_IMAGE is not published yet, falling back to koha/koha-testing:main"
-          export KOHA_IMAGE=main
-        fi
-        echo "Using koha/koha-testing:$KOHA_IMAGE"
-        cp "$KTD_HOME/env/defaults.env" "$KTD_HOME/.env"
-        sudo sysctl -w vm.max_map_count=262144
-        "$KTD_HOME/bin/ktd" up -d
-        "$KTD_HOME/bin/ktd" --wait-ready 900
-
-    - name: Run tests
-      run: |
-        docker cp . kohadev-koha-1:/var/lib/koha/kohadev/plugins
-        docker exec kohadev-koha-1 bash -c 'prove /var/lib/koha/kohadev/plugins/t'
-
-    - name: Show koha logs on failure
-      if: failure()
-      run: |
-        docker ps -a
-        docker logs kohadev-koha-1 2>&1 | tail -200
-
-  release:
-    name: Build & Release
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: unit_tests
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Parse out and store the GitHub repository name
+    - name: Resolve release version and supported Koha branches
       id: myvars
-      run: |
-        IFS='/' read -r -a parts <<< "$GITHUB_REPOSITORY"
-        GITHUB_REPO="${parts[1]}"
-        echo "github_repo=$GITHUB_REPO" >> "$GITHUB_OUTPUT"
-        echo "GITHUB REPO: $GITHUB_REPO"
-
-        TAG_VERSION="${GITHUB_REF##*/}"
-        echo "TAG VERSION: $TAG_VERSION"
-        TAG_VERSION="${TAG_VERSION:1}"
-        echo "TAG VERSION 2: $TAG_VERSION"
-        echo "tag_version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
-
-    - name: Get Koha Version Branch Name
-      id: koha-version-oldstable
-      uses: "bywatersolutions/github-action-koha-get-version-by-label@v2"
-      with:
-        version-label: "oldstable"
-
-    - name: Print minimum version
-      run: |
-        echo "Current oldstable version: ${{ steps.koha-version-oldstable.outputs.version-major-minor }}"
-
-    - name: Dump myvars outputs
-      env:
-        GITHUB_CONTEXT: ${{ toJson(steps.myvars.outputs) }}
-      run: echo "$GITHUB_CONTEXT"
+      run: python3 ci/package.py plan "$GITHUB_REF" "$GITHUB_REPOSITORY" >> "$GITHUB_OUTPUT"
 
     - name: Build Koha Plugin kpz artifact
       id: kpz
-      uses: "bywatersolutions/github-action-koha-plugin-create-kpz@v3"
+      uses: bywatersolutions/github-action-koha-plugin-create-kpz@356e82e61de0403abd68d76b47a253f245efe1fd # v3
       with:
         release-version: ${{ steps.myvars.outputs.tag_version }}
         release-name: ${{ steps.myvars.outputs.github_repo }}
-        minimum-version: ${{ steps.koha-version-oldstable.outputs.version-major-minor }}
+        minimum-version: ${{ steps.myvars.outputs.minimum_version }}
         plugin-module: "Koha/Plugin/Com/ByWaterSolutions/CoverFlow.pm"
 
-    - name: See if kpz was created
+    - name: Verify package contents and record checksum
+      env:
+        KPZ_FILE: ${{ steps.kpz.outputs.filename }}
+        MINIMUM_VERSION: ${{ steps.myvars.outputs.minimum_version }}
       run: |
-        echo "FILENAME: ${{ steps.kpz.outputs.filename }}"
-        ls -alh
+        python3 ci/package.py verify "$KPZ_FILE" "$MINIMUM_VERSION"
+        sha256sum -- "$KPZ_FILE" > SHA256SUMS
+
+    - name: Upload package for testing
+      id: upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: coverflow-kpz-${{ github.run_attempt }}
+        path: |
+          ${{ steps.kpz.outputs.filename }}
+          SHA256SUMS
+        if-no-files-found: error
+        compression-level: 0
+
+  unit_tests:
+    name: Test KPZ (Koha ${{ matrix.branch }})
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.package.outputs.matrix) }}
+    env:
+      KOHA_BRANCH: ${{ matrix.branch }}
+      KOHA_IMAGE: ${{ matrix.image }}
+      KTD_HOME: ${{ runner.temp }}/koha-testing-docker
+      SYNC_REPO: ${{ runner.temp }}/kohaclone
+      PACKAGE_ROOT: ${{ runner.temp }}/coverflow-package
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Download the built KPZ
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        artifact-ids: ${{ needs.package.outputs.artifact_id }}
+        path: package
+
+    - name: Verify and unpack the test artifact
+      env:
+        KPZ_FILE: ${{ needs.package.outputs.filename }}
+      run: |
+        (cd package && sha256sum --check SHA256SUMS)
+        mkdir "$PACKAGE_ROOT"
+        unzip -q "package/$KPZ_FILE" -d "$PACKAGE_ROOT"
+        cp -R t "$PACKAGE_ROOT/"
+
+    - name: Check out Koha and koha-testing-docker
+      run: |
+        git clone --branch "$KOHA_BRANCH" --single-branch --depth 1 https://github.com/Koha-Community/Koha.git "$SYNC_REPO"
+        git clone --depth 1 https://gitlab.com/koha-community/koha-testing-docker.git "$KTD_HOME"
+        echo "Koha revision: $(git -C "$SYNC_REPO" rev-parse HEAD)"
+        echo "KTD revision: $(git -C "$KTD_HOME" rev-parse HEAD)"
+
+    - name: Start KTD with only the packaged plugin
+      run: |
+        # Do not silently substitute main for a missing supported-series image.
+        docker manifest inspect "koha/koha-testing:$KOHA_IMAGE" > /dev/null
+        export LOCAL_USER_ID="$(id -u)"
+        export SKIP_L10N=yes
+        cp "$KTD_HOME/env/defaults.env" "$KTD_HOME/.env"
+        sudo sysctl -w vm.max_map_count=262144
+        "$KTD_HOME/bin/ktd" --name coverflow --single-plugin "$PACKAGE_ROOT" up -d
+        "$KTD_HOME/bin/ktd" --name coverflow --wait-ready 900
+
+    - name: Test the installed plugin
+      run: |
+        "$KTD_HOME/bin/ktd" --name coverflow --shell --run 'cd /kohadevbox/plugins/coverflow-package && prove -v -r t/'
+
+    - name: Show Koha logs on failure
+      if: failure()
+      run: |
+        docker ps -a
+        docker logs coverflow-koha-1 2>&1 | tail -200 || true
+
+    - name: Clean up KTD
+      if: always()
+      run: |
+        if [ -f "$KTD_HOME/.env" ]; then
+          "$KTD_HOME/bin/ktd" --name coverflow down || true
+        fi
+
+  release:
+    name: Publish tested KPZ
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [package, unit_tests]
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Download the tested KPZ
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        artifact-ids: ${{ needs.package.outputs.artifact_id }}
+        path: package
+
+    - name: Verify the release tag
+      id: myvars
+      env:
+        BUILT_VERSION: ${{ needs.package.outputs.tag_version }}
+      run: |
+        TAG_VERSION="${GITHUB_REF#refs/tags/v}"
+        test "$TAG_VERSION" = "$BUILT_VERSION"
+        echo "tag_version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: Verify the tested package checksum
+      id: kpz
+      env:
+        KPZ_FILE: ${{ needs.package.outputs.filename }}
+      run: |
+        (cd package && sha256sum --check SHA256SUMS)
+        echo "filename=package/$KPZ_FILE" >> "$GITHUB_OUTPUT"
+
+    - name: Prepare release assets
+      env:
+        KPZ_FILE: ${{ steps.kpz.outputs.filename }}
+      run: |
+        mkdir release-assets
+        cp "$KPZ_FILE" release-assets/
+        cp package/SHA256SUMS release-assets/
+        if [ -f CHANGELOG.md ]; then
+          cp CHANGELOG.md release-assets/
+        fi
 
     - name: Release
-      uses: softprops/action-gh-release@v2
-      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
-        files: |
-          ${{ steps.kpz.outputs.filename }}
-          CHANGELOG.md
+        tag_name: v${{ steps.myvars.outputs.tag_version }}
+        files: release-assets/*
+        fail_on_unmatched_files: true
+        overwrite_files: false
+
+    - name: Confirm the published KPZ matches the tested artifact
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG_VERSION: ${{ steps.myvars.outputs.tag_version }}
+        KPZ_FILE: ${{ needs.package.outputs.filename }}
+      run: |
+        gh release download "v$TAG_VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$KPZ_FILE" --dir "$RUNNER_TEMP/published-kpz"
+        cmp -- "release-assets/$KPZ_FILE" "$RUNNER_TEMP/published-kpz/$KPZ_FILE"
 
   keepalive:
     name: Keep Alive
     runs-on: ubuntu-latest
     if: github.event_name == 'schedule'
+    permissions:
+      contents: write
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Check age and push commit if needed
       run: |
         LAST_COMMIT=$( git --no-pager log -1 --format=%ct )

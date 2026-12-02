@@ -169,4 +169,29 @@ Hit those API endpoints and ensure that you can access them.
 
 # Build and release
 
-This plugin uses Github actions for release, you can see the code in .github/workflows
+GitHub Actions builds the KPZ once using the pinned ByWater KPZ builder.
+Pull requests and branch runs use a disposable build input; only a push of a
+numeric release tag (`vX.Y.Z`, or `vX.Y.Z.W`) can publish a GitHub release.
+
+The workflow validates the ZIP, the packaged file inventory, the declared
+minimum Koha version, and the route JSON files. It then tests the extracted
+package in KTD on the declared minimum, supported stable/oldstable series,
+and Koha main. A missing matching KTD image is a failed check, not a pass
+against a different image.
+
+The release job downloads the same tested artifact, verifies its checksum,
+and publishes it with `SHA256SUMS` and the changelog when present. Existing
+release assets are not overwritten. The published KPZ is downloaded again
+and compared with the tested package.
+
+Run the packaging checks locally without Koha or Docker:
+
+```sh
+python3 -m unittest discover -s ci -v
+```
+
+The Perl tests in `t/` require an installed plugin in a disposable Koha
+environment. Run `prove -v -r t/` from the plugin directory in KTD.
+
+The legacy Gulp, Travis and GitLab build scripts are not used by the current
+GitHub release workflow.
