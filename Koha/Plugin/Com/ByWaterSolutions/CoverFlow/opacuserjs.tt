@@ -24,8 +24,6 @@ $(document).ready(function () {
                     $covers.addClass('coverflow-ready');
                 });
             });
-    });
-}, 10000);
         });
     }
 
