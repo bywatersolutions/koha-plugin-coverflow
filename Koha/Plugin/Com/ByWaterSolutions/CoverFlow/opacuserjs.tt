@@ -1,5 +1,6 @@
 $(document).ready(function () {
-    var noImage = "[% IF custom_image %][% custom_image | html %][% ELSE %]https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png[% END %]";
+
+    var noImage = "[% custom_image | html %]";
 
     var loader = '<div class="coverflow-loader" role="status" aria-label="Loading covers">'
         + '<svg width="135" height="135" viewBox="0 0 135 135" xmlns="http://www.w3.org/2000/svg" fill="#cecece">'
@@ -27,6 +28,16 @@ $(document).ready(function () {
         });
     }
 
+    function showPlaceholder(img) {
+        var ph = img.closest('li').querySelector('.cf-nocover[hidden]');
+        if (ph) {
+            img.replaceWith(ph);
+            ph.hidden = false;
+        } else if (noImage) {
+            img.src = noImage;
+        }
+    }
+
     // Calls done() once every cover in $root has loaded or failed (or maxWait passes)
     function whenCoversLoaded($root, done) {
         var $imgs = $root.find('img');
@@ -46,7 +57,7 @@ $(document).ready(function () {
                     if (img.naturalHeight <= 1 || img.naturalWidth <= 1) { img.src = noImage; }    // Amazon's 1x1 "no cover"
                     count();
                 })
-                .on('error', function () { $(img).off('error').attr('src', noImage); count(); });
+                .on('error', function () { $(img).off('error').attr('src', noImage); showPlaceholder(img); count(); });
             if (img.complete && img.naturalWidth > 1) count();    // already loaded (embedded covers usually are)
         });
     }

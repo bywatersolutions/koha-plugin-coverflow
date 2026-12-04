@@ -1,4 +1,15 @@
 [% USE Remove_MARC_punctuation %]
+
+[%# A BLOCK for building a "placehold cover" using only HTML/CSS %]
+[% BLOCK nocover %]
+<span class="cf-nocover" [% IF hidden %]hidden[% END %] role="img"
+      aria-label="[% no_cover_label | html %]"
+      style="--cf-hue:[% (d.biblionumber * 47) mod 360 %];[% IF size_limit %]height:[% size_limit | html %]px;[% END %]">
+    <span class="cf-nocover__title">[% d.title | $Remove_MARC_punctuation | html %]</span>
+    [% IF d.author %]<span class="cf-nocover__author">[% d.author | html %]</span>[% END %]
+</span>
+[% END %]
+
 <div class="koha-coverflow" [% IF (use_coce) %]style="min-height: 200px"[% END %]>
     <ul>
         [% FOREACH d IN data %]
@@ -64,7 +75,6 @@
                             [% END %]
                         </a>
                         [% IF showtitle %]
-                            <br/>
                             <p [% IF title_limit %]style="max-width:[% title_limit | html %]px;display:inline-block;"[% END %]>
                                 [% d.title | $Remove_MARC_punctuation | html %]
                             </p>
@@ -100,7 +110,6 @@
                                  src="https://images-na.ssl-images-amazon.com/images/P/[% d.isbn | html %].01.LZZZZZZZ.jpg"
                                  alt="[% cover_label | html %]" />
                         [% END %]
-                        <br/>
                         <a [% IF title_limit %]style="max-width:[% title_limit | html %]px;display:inline-block;"[% END %]
                            href="/cgi-bin/koha/opac-detail.pl?biblionumber=[% d.biblionumber | html %]">
                             [% d.title | $Remove_MARC_punctuation | html %]
@@ -113,21 +122,27 @@
                     [% IF (coverlinks) %]
                         <a href="/cgi-bin/koha/opac-detail.pl?biblionumber=[% d.biblionumber | html %]"
                            aria-label="[% link_label | html %]">
+                        [% IF no_image %]
                             <img [% IF size_limit %]style="max-height:[% size_limit | html %]px;"[% END %]
                                  src="[% no_image | html %]"
                                  alt="" />
+                        [% ELSE %]
+                            [% INCLUDE nocover %]
+                        [% END %]
                         </a>
                         [% IF showtitle %]
-                            <br/>
                             <p [% IF title_limit %]style="max-width:[% title_limit | html %]px;display:inline-block;"[% END %]>
                                 [% d.title | $Remove_MARC_punctuation | html %]
                             </p>
                         [% END %]
                     [% ELSE %]
+                    [% IF no_image %]
                         <img [% IF size_limit %]style="max-height:[% size_limit | html %]px;"[% END %]
                              src="[% no_image | html %]"
                              alt="[% no_cover_label | html %]" />
-                        <br/>
+                    [% ELSE %]
+                        [% INCLUDE nocover %]
+                    [% END %]
                         <a [% IF title_limit %]style="max-width:[% title_limit | html %]px;display:inline-block;"[% END %]
                            href="/cgi-bin/koha/opac-detail.pl?biblionumber=[% d.biblionumber | html %]">
                             [% d.title | $Remove_MARC_punctuation | html %]
@@ -135,6 +150,7 @@
                     [% END %]
 
                 [% END %]
+                [% INCLUDE nocover hidden=1 IF (d.isbn || d.upc || d.oclc || d.localcover) && !no_image %]
             </li>
         [% END %]
     </ul>

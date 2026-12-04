@@ -64,8 +64,7 @@ sub get {
         Koha::Plugin::Com::ByWaterSolutions::CoverFlow::embed_coce_covers($data)
             if $plugin->retrieve_data('use_coce');
 
-        my $no_image = $plugin->retrieve_data('custom_image')
-        || "https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png";
+        my $no_image = $plugin->retrieve_data('custom_image');
 
         my $template = Template->new({
             INCLUDE_PATH => join(':', @INC),

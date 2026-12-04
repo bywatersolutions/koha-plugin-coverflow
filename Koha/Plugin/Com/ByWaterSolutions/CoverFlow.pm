@@ -97,7 +97,7 @@ sub run_report {
     
     embed_local_covers($data) if $self->retrieve_data('embed_local_covers');
 
-    my $no_image = $self->retrieve_data('custom_image') || "https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png";
+    my $no_image = $self->retrieve_data('custom_image');
 
     my $use_syndetics = $self->retrieve_data('use_syndetics') ? 1 : 0;
 
@@ -409,7 +409,7 @@ sub opac_head {
     }
     .coverflow-loading {
         position: relative;
-        min-height: 200px;        /* hold the space so the page doesn't jump */
+        min-height: 200px;
     }
     .coverflow-loader {
         position: absolute;
@@ -419,11 +419,57 @@ sub opac_head {
         justify-content: center;
     }
     .coverflow-covers {
-        opacity: 0;               /* laid out (so flipster can measure it) but invisible */
+        opacity: 0;
         transition: opacity .3s ease;
     }
     .coverflow-covers.coverflow-ready {
         opacity: 1;
+    }
+    .cf-nocover {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: .6em;
+        box-sizing: border-box;
+        height: 180px;
+        aspect-ratio: 2 / 3;
+        padding: 14% 10% 14% 18%;
+        overflow: hidden;
+        background: linear-gradient(135deg,
+            hsl(var(--cf-hue, 210) 45% 40%),
+            hsl(var(--cf-hue, 210) 50% 22%));
+        color: #fff;
+        font: 600 .8rem/1.25 Georgia, "Times New Roman", serif;
+        text-align: center;
+    }
+    .cf-nocover[hidden] { display: none; }
+    .cf-nocover::before {               /* spine */
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 9%;
+        background: rgba(0, 0, 0, .28);
+        box-shadow: 1px 0 0 rgba(255, 255, 255, .18);
+    }
+    .cf-nocover::after {
+        content: "";
+        position: absolute;
+        inset: 7% 7% 7% 15%;
+        border: 1px solid rgba(255, 255, 255, .35);
+        pointer-events: none;
+    }
+    .cf-nocover__author {
+        font: italic 400 .7rem/1.2 Georgia, serif;
+        opacity: .85;
+    }
+    .koha-coverflow li img,
+    .koha-coverflow li .cf-nocover {
+        display: block;
+        margin: 0 auto;
+    }
+    .koha-coverflow li .cf-nocover[hidden] {
+        display: none;
     }
     /* End of CSS for Koha CoverFlow Plugin */
 </style>
