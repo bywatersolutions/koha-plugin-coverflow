@@ -47,6 +47,8 @@ use MIME::Base64;
 use GD;
 use Koha::Caches;
 
+use Mojo::UserAgent;
+
 ## Here we set our plugin version
 our $VERSION = "2.6.6";
 
@@ -551,6 +553,71 @@ sub embed_local_covers {
     for my $line (@rows) {
         my $s = $src{ $line->{biblionumber} };
         $s ? ( $line->{localcover_src} = $s ) : delete $line->{localcover};
+    }
+}
+
+sub embed_coce_covers {
+    my ($data) = @_;
+    return unless ref $data eq 'ARRAY';
+
+    # coverflow should be configured exatly how the OPAC Coce prefs are 
+    my $host      = C4::Context->preference('CoceHost')      or return;
+    my $providers = C4::Context->preference('CoceProviders') or return;
+    
+    # get the rows that will need a Coce cover
+    my @rows = grep { $_->{isbn} && !$_->{localcover} } @$data;
+    return unless @rows;
+
+    # cache coce URLs in memcached
+    my $cache  = Koha::Caches->get_instance;
+    my $active = $cache && $cache->is_cache_active;
+
+    # if we change CoceProviders start a fresh cache
+    my $key = sub { "coverflow:coce:v1:$providers:$_[0]" };
+
+    # first look for cached ISBNs, stored the rest in @miss
+    my ( %src, @miss, %seen );
+    for my $isbn ( grep { !$seen{$_}++ } map { $_->{isbn} } @rows ) {
+        my $hit = $active ? $cache->get_from_cache( $key->($isbn) ) : undef;
+        if ( defined $hit ) {
+            $src{$isbn} = $hit if $hit ne '';
+        }
+        else {
+            push @miss, $isbn;
+        }
+    }
+
+    # we need to retreive the ISBN's not caached
+    if (@miss) {
+        my $ua  = Mojo::UserAgent->new( request_timeout => 5 );
+        my $res = eval {
+            $ua->get( "$host/cover" => form => {
+                id       => join( ',', @miss ),
+                provider => $providers,
+            } )->result;
+        };
+
+        # only cache success, cache for one week ( 7 * 86400 : 6 * 3600 )
+        if ( $res && $res->is_success ) {
+            my $urls = eval { $res->json };
+            if ( ref $urls eq 'HASH' ) {
+                for my $isbn (@miss) {
+                    my $url = $urls->{$isbn};
+                    $src{$isbn} = $url if $url;
+                    $cache->set_in_cache(
+                        $key->($isbn),
+                        $url || '',
+                        { expiry => $url ? 7 * 86400 : 6 * 3600 }
+                    ) if $active;
+                }
+            }
+        }
+    }
+    
+    #give each row a cover
+    for my $line (@rows) {
+        my $url = $src{ $line->{isbn} } or next;
+        $line->{coce_src} = $url;
     }
 }
 

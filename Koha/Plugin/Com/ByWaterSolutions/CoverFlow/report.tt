@@ -46,13 +46,10 @@
                                 <img [% IF size_limit %] style="max-height:[% size_limit | html %]px;" [% END %] src="[% syndetics_url | html %]"
                                 alt="" />
 
-                            [% ELSIF use_coce && d.isbn %]
-                                <div style="display:block"
-                                     title="[% d.biblionumber | html %]"
-                                     class="[% d.isbn | html %]"
-                                     id="coce-thumbnail-preview"
-                                     role="img"
-                                     aria-label="[% cover_label | html %]"></div>
+                            [% ELSIF use_coce && d.coce_src %]
+                                <img [% IF size_limit %]style="max-height:[% size_limit | html %]px;"[% END %]
+                                     src="[% d.coce_src | html %]"
+                                     alt="" />
 
                             [% ELSIF d.isbn %]
 
@@ -87,13 +84,10 @@
                         src="[% syndetics_url | html %]"
                         alt="" />
 
-                        [% ELSIF use_coce && d.isbn %]
-                            <div style="block"
-                                 title="[% d.biblionumber | html %]"
-                                 class="[% d.isbn | html %]"
-                                 id="coce-thumbnail-preview"
-                                 role="img"
-                                 aria-label="[% cover_label | html %]"></div>
+                        [% ELSIF use_coce && d.coce_src %]
+                            <img [% IF size_limit %]style="max-height:[% size_limit | html %]px;"[% END %]
+                                 src="[% d.coce_src | html %]"
+                                 alt="[% cover_label | html %]" />
 
                         [% ELSIF d.isbn %]
                             <img [% IF size_limit %] style="max-height:[% size_limit | html %]px;" 
@@ -144,13 +138,4 @@
             </li>
         [% END %]
     </ul>
-
-
-[% IF (use_coce) %]
-<script type="text/javascript" src="/opac-tmpl/bootstrap/js/coce.js"></script>
-<script type="text/javascript">
-      KOHA.coce.getURL('[% CoceHost %]', '[% CoceProviders %]');
-</script>
-[% END %]
-
 </div>

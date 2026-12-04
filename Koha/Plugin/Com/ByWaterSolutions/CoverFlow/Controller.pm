@@ -61,6 +61,9 @@ sub get {
         Koha::Plugin::Com::ByWaterSolutions::CoverFlow::embed_local_covers($data)
             if $plugin->retrieve_data('embed_local_covers');
 
+        Koha::Plugin::Com::ByWaterSolutions::CoverFlow::embed_coce_covers($data)
+            if $plugin->retrieve_data('use_coce');
+
         my $no_image = $plugin->retrieve_data('custom_image')
         || "https://raw.githubusercontent.com/bywatersolutions/web-assets/master/NoImage.png";
 
