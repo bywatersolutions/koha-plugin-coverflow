@@ -125,6 +125,37 @@ jobs:
         echo "FILENAME: ${{ steps.kpz.outputs.filename }}"
         ls -alh
 
+    - name: Verify packaged plugin version
+      env:
+        KPZ_FILE: ${{ steps.kpz.outputs.filename }}
+        EXPECTED_VERSION: ${{ steps.myvars.outputs.tag_version }}
+      run: |
+        python3 - "$KPZ_FILE" "$EXPECTED_VERSION" <<'PY'
+        import re
+        import sys
+        from zipfile import ZipFile
+
+        filename, expected = sys.argv[1:]
+        module = 'Koha/Plugin/Com/ByWaterSolutions/CoverFlow.pm'
+        with ZipFile(filename) as kpz:
+            if kpz.testzip() is not None:
+                raise SystemExit('KPZ contains a corrupt entry')
+            entries = [entry for entry in kpz.infolist()
+                       if entry.filename in (module, './' + module)]
+            if len(entries) != 1:
+                raise SystemExit(f'Expected exactly one {module} in {filename}')
+            source = kpz.read(entries[0]).decode('utf-8')
+
+        declarations = re.findall(r'(?m)^[ \t]*our[ \t]+\$VERSION\b[^\r\n]*', source)
+        if len(declarations) != 1:
+            raise SystemExit('Expected exactly one $VERSION declaration')
+        match = re.fullmatch(r'''[ \t]*our[ \t]+\$VERSION[ \t]*=[ \t]*(['"])([^'"]*)\1[ \t]*;[ \t]*(?:#.*)?''', declarations[0])
+        if not match or not expected or match.group(2) != expected:
+            actual = match.group(2) if match else '<invalid declaration>'
+            raise SystemExit(f'KPZ version mismatch: expected {expected}, found {actual}')
+        print(f'Verified KPZ plugin version: {expected}')
+        PY
+
     - name: Release
       uses: softprops/action-gh-release@v2
       if: startsWith(github.ref, 'refs/tags/')
