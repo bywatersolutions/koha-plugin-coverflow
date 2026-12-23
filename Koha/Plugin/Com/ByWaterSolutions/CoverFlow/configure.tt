@@ -129,7 +129,7 @@
                 FROM items 
                 LEFT JOIN biblioitems USING (biblioitemnumber) 
                 LEFT JOIN biblio ON (items.biblionumber=biblio.biblionumber)
-                LEFT JOIN biblioimages c ON (items.biblionumber=c.biblionumber)
+                LEFT JOIN cover_images c ON (items.biblionumber=c.biblionumber)
                 WHERE biblioitems.isbn IS NOT NULL AND biblioitems.isbn !=''
                 ORDER  BY RAND()
                 LIMIT  15
